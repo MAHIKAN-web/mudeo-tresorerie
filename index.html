@@ -1156,11 +1156,12 @@ function save(){
 }
 
 
+
 function formatNumberFR(n){
-  return new Intl.NumberFormat("fr-FR", {
-    maximumFractionDigits: 0
-  }).format(Number(n || 0)).replace(/[\u00A0\u202F]/g, " ");
+  const valeur = Math.round(Number(n || 0));
+  return valeur.toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ");
 }
+
 
 function money(n){
   return formatNumberFR(n) + " FCFA";
