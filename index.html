@@ -2283,7 +2283,7 @@ async function exportCSV(){
       m ? m.full_name : "Inconnu",
       m ? m.phone : "",
       p.period || "",
-      p.payment_date || "",
+     formatDateFR(p.payment_date),
       Number(p.amount),
       p.method || "",
       p.status || ""
@@ -2488,11 +2488,11 @@ doc.text(periode, 14, 76);
       head: [["Statut", "Nombre", "Montant (FCFA)"]],
       body: [
         ["Validés (seuls comptés en recettes)", validated.length,
-          cotisations.toLocaleString("fr-FR")],
+         formatNumberFR(cotisations)],
         ["En attente (non comptés)", pending.length,
-          sum(pending).toLocaleString("fr-FR")],
+         formatNumberFR(sum(pending)],
         ["Rejetés (non comptés)", rejected.length,
-          sum(rejected).toLocaleString("fr-FR")]
+         formatNumberFR(sum(rejected)]
       ],
       theme: "grid"
     });
@@ -2521,7 +2521,7 @@ doc.text(periode, 14, 76);
       validated.map(p => [
        memberNames.get(p.member_id) || "Membre inconnu",
        formatDateFR(p.payment_date),
-        Number(p.amount || 0).toLocaleString("fr-FR")
+       formatNumberFR(p.amount)
       ])
     );
 
@@ -2530,7 +2530,7 @@ doc.text(periode, 14, 76);
       cashDonations.map(d => [
         d.donor_name || "",
         formatDateFR(d.donation_date),
-        Number(d.amount || 0).toLocaleString("fr-FR")
+       formatNumberFR(d.amount)
       ])
     );
 
@@ -2549,7 +2549,7 @@ doc.text(periode, 14, 76);
       expenses.map(e => [
         e.description || "",
        formatDateFR(e.expense_date),
-        Number(e.amount || 0).toLocaleString("fr-FR")
+        formatNumberFR(e.amount)
       ])
     );
 
