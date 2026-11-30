@@ -1155,9 +1155,35 @@ function save(){
  renderPayments();
 }
 
-function money(n){
- return Number(n||0).toLocaleString("fr-FR")+" FCFA";
+
+function formatNumberFR(n){
+  return new Intl.NumberFormat("fr-FR", {
+    maximumFractionDigits: 0
+  }).format(Number(n || 0)).replace(/[\u00A0\u202F]/g, " ");
 }
+
+function money(n){
+  return formatNumberFR(n) + " FCFA";
+}
+
+function formatDateFR(value){
+  if(!value) return "";
+
+  const match = String(value).match(
+    /^(\d{4})-(\d{2})-(\d{2})/
+  );
+
+  if(match){
+    return `${match[3]}/${match[2]}/${match[1]}`;
+  }
+
+  const date = new Date(value);
+
+  if(Number.isNaN(date.getTime())) return String(value);
+
+  return new Intl.DateTimeFormat("fr-FR").format(date);
+}
+
 
 
 
@@ -2433,9 +2459,8 @@ doc.text("RAPPORT FINANCIER", 105, 67, { align: "center" });
 
 doc.setFontSize(10);
 const periode = startDate || endDate
-  ? `Période : ${startDate || "..."} au ${endDate || "..."}`
+  ? `Période : ${formatDateFR(startDate) || "..."} au ${formatDateFR(endDate) || "..."}`
   : "Période : toutes les dates";
-
 doc.text(periode, 14, 76);
 
 
@@ -2443,12 +2468,12 @@ doc.text(periode, 14, 76);
      startY: 83,
       head: [["Désignation", "Montant (FCFA)"]],
       body: [
-        ["Cotisations validées", cotisations.toLocaleString("fr-FR")],
-        ["Dons en espèces", donsEspeces.toLocaleString("fr-FR")],
-        ["Total des recettes", recettes.toLocaleString("fr-FR")],
-        ["Dépenses", depenses.toLocaleString("fr-FR")],
-        ["Solde disponible", solde.toLocaleString("fr-FR")],
-        ["Dons en nature (valeur estimée)", donsNature.toLocaleString("fr-FR")]
+        ["Cotisations validées", formatNumberFR(cotisations)],
+        ["Dons en espèces", formatNumberFR(donsEspeces)],
+        ["Total des recettes", formatNumberFR(recettes)],
+        ["Dépenses", formatNumberFR(depenses)],
+        ["Solde disponible", formatNumberFR(solde)],
+        ["Dons en nature (valeur estimée)", formatNumberFR(donsNature)]
       ],
       theme: "grid"
     });
@@ -2495,7 +2520,7 @@ doc.text(periode, 14, 76);
       ["Membre", "Date", "Montant (FCFA)"],
       validated.map(p => [
        memberNames.get(p.member_id) || "Membre inconnu",
-        p.payment_date || "",
+       formatDateFR(p.payment_date),
         Number(p.amount || 0).toLocaleString("fr-FR")
       ])
     );
@@ -2504,7 +2529,7 @@ doc.text(periode, 14, 76);
       ["Donateur", "Date", "Montant (FCFA)"],
       cashDonations.map(d => [
         d.donor_name || "",
-        d.donation_date || "",
+        formatDateFR(d.donation_date),
         Number(d.amount || 0).toLocaleString("fr-FR")
       ])
     );
@@ -2513,7 +2538,7 @@ doc.text(periode, 14, 76);
       ["Donateur", "Date", "Désignation", "Quantité"],
       inKindDonations.map(d => [
         d.donor_name || "",
-        d.received_date || "",
+       formatDateFR(d.received_date ),
         d.item_description || "",
         `${d.quantity || 0} ${d.unit || ""}`
       ])
@@ -2523,7 +2548,7 @@ doc.text(periode, 14, 76);
       ["Désignation", "Date", "Montant (FCFA)"],
       expenses.map(e => [
         e.description || "",
-        e.expense_date || "",
+       formatDateFR(e.expense_date),
         Number(e.amount || 0).toLocaleString("fr-FR")
       ])
     );
