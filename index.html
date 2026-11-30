@@ -2487,14 +2487,13 @@ doc.text(periode, 14, 76);
     doc.autoTable({
       startY: y + 3,
       head: [["Statut", "Nombre", "Montant (FCFA)"]],
-      body: [
-        ["Validés (seuls comptés en recettes)", validated.length,
-         formatNumberFR(cotisations)],
-        ["En attente (non comptés)", pending.length,
-         formatNumberFR(sum(pending)],
-        ["Rejetés (non comptés)", rejected.length,
-         formatNumberFR(sum(rejected)]
-      ],
+     
+body: [
+  ["Validés (seuls comptés en recettes)", validated.length, formatNumberFR(cotisations)],
+  ["En attente (non comptés)", pending.length, formatNumberFR(sum(pending))],
+  ["Rejetés (non comptés)", rejected.length, formatNumberFR(sum(rejected))]
+],
+
       theme: "grid"
     });
 
