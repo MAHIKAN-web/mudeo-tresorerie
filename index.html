@@ -2210,7 +2210,11 @@ async function exportCSV(){
     return;
   }
 
-  const paymentRows = payments || [];
+  const paymentRows = [...(payments || [])].sort((a, b) =>
+    String(a.payment_date || "").localeCompare(
+        String(b.payment_date || "")
+    )
+);
   const memberRows = members || [];
   const expenseRows = expenses || [];
   const cashRows = cashDonations || [];
