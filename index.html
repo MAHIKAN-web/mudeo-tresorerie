@@ -2391,7 +2391,7 @@ async function exportPDFReport() {
       if (error) throw error;
       return data || [];
     }
-
+  
     const payments = await getData("payments", "payment_date");
     const cashDonations = await getData("cash_donations", "donation_date");
     const inKindDonations = await getData("in_kind_donations", "received_date");
@@ -2405,7 +2405,13 @@ if (membersError) throw membersError;
 const memberNames = new Map(
   (members || []).map(m => [m.id, m.full_name])
 );
-    const validated = payments.filter(p => p.status === "validated");
+   const validated = payments
+    .filter(p => p.status === "validated")
+    .sort((a, b) =>
+        String(a.payment_date || "").localeCompare(
+            String(b.payment_date || "")
+        )
+    );
     const pending = payments.filter(p => p.status === "pending");
     const rejected = payments.filter(p => p.status === "rejected");
 
