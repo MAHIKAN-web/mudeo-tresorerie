@@ -1,4 +1,4 @@
-        
+         
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -592,10 +592,12 @@ Total des dépenses
 <div id="memberList"></div>
 </div>
 </section>
+        
 
 <section id="payments" class="page">
 <div class="card">
 <h2>Enregistrer un paiement</h2>
+
 <form id="paymentForm">
 
 <label>Membre *</label>
@@ -603,20 +605,15 @@ Total des dépenses
 <option value="">Choisir un membre</option>
 </select>
 
+<label>Date de réception du paiement *</label>
+<input id="paymentMonth" type="date" required>
 
-<label>Date de cotisation *</label>
-<input
-  id="paymentMonth"
-  type="date"
-  required
->
-
-<label>Montant (FCFA) *</label>
-<input id="paymentAmount" type="number" min="1" value="5000" required>
+<label>Montant total reçu (FCFA) *</label>
+<input id="paymentAmount" type="number" min="1" placeholder="Exemple : 7000" required>
 
 <label>Moyen de paiement *</label>
 <select id="paymentMethod" required>
- <option value="">Choisir</option>
+<option value="">Choisir</option>
 <option value="cash">Espèces</option>
 <option value="wave">Wave</option>
 <option value="orange_money">Orange Money</option>
@@ -625,13 +622,52 @@ Total des dépenses
 <option value="bank">Virement bancaire</option>
 </select>
 
-<button class="action" type="submit">Enregistrer le paiement</button>
+<hr>
+
+<h3>Répartition du paiement</h3>
+<p class="small">
+Indique comment le montant reçu est réparti entre le droit d'adhésion et les cotisations mensuelles.
+</p>
+
+<div id="paymentAllocations">
+
+<div class="payment-allocation-row">
+
+<label>Nature du paiement *</label>
+<select class="allocation-type" required>
+<option value="adhesion">Droit d'adhésion</option>
+<option value="cotisation">Cotisation mensuelle</option>
+</select>
+
+<label>Mois de cotisation</label>
+<input type="month" class="allocation-period">
+
+<label>Montant affecté (FCFA) *</label>
+<input type="number" class="allocation-amount" min="1" required>
+
+</div>
+</div>
+
+<button type="button" class="action" id="addAllocationButton">
+Ajouter une répartition
+</button>
+
+<hr>
+
+<button class="action" type="submit">
+Enregistrer le paiement
+</button>
+
 </form>
-<p class="small">Le paiement sera en attente jusqu'à sa validation par le trésorier.</p>
+
+<p class="small">
+Le paiement sera en attente jusqu'à sa validation par l'administrateur ou le trésorier.
+</p>
+
 </div>
 </section>
 
-<section id="validation" class="page">
+
 <div class="card">
 <h2>Validation des paiements</h2>
 <p class="small">Espace réservé à l'administrateur et au trésorier pour valider ou rejeter les paiements.</p>
@@ -1080,7 +1116,7 @@ async function editExpense(id){
     alert("Erreur de chargement : " + error.message);
     return;
   }
-
+<section id="validation" class="page">
   const description = prompt("Motif de la dépense :", expense.description);
   if(description === null) return;
 
@@ -1353,7 +1389,7 @@ async function editMember(id){
       residence:residence.trim() || null
     })
     .eq("id",id);
-
+<section id="validation" class="page">
   if(updateError){
     alert("Erreur de modification : "+updateError.message);
     return;
@@ -1514,43 +1550,249 @@ async function renderPaymentForm(){
 }
 
 
-document.getElementById("paymentForm").addEventListener("submit", async function(e){
+
+// =====================================
+// GESTION DES RÉPARTITIONS DE PAIEMENT
+// =====================================
+
+const allocationsContainer = document.getElementById("paymentAllocations");
+const addAllocationButton = document.getElementById("addAllocationButton");
+
+function updateAllocationRow(row) {
+  const type = row.querySelector(".allocation-type").value;
+  const period = row.querySelector(".allocation-period");
+
+  if (type === "adhesion") {
+    period.value = "";
+    period.disabled = true;
+    period.required = false;
+  } else {
+    period.disabled = false;
+    period.required = true;
+    period.min = "2027-01";
+  }
+}
+
+function addAllocationRow() {
+  const row = document.createElement("div");
+  row.className = "payment-allocation-row";
+
+  row.innerHTML = `
+    <hr>
+
+    <label>Nature du paiement *</label>
+    <select class="allocation-type" required>
+      <option value="adhesion">Droit d'adhésion</option>
+      <option value="cotisation">Cotisation mensuelle</option>
+    </select>
+
+    <label>Mois de cotisation</label>
+    <input type="month" class="allocation-period">
+
+    <label>Montant affecté (FCFA) *</label>
+    <input type="number" class="allocation-amount"
+           min="1" step="1" required>
+
+    <button type="button" class="action remove-allocation">
+      Supprimer cette répartition
+    </button>
+  `;
+
+  allocationsContainer.appendChild(row);
+
+  updateAllocationRow(row);
+
+  row.querySelector(".allocation-type").addEventListener("change", function() {
+    updateAllocationRow(row);
+  });
+
+  row.querySelector(".remove-allocation").addEventListener("click", function() {
+    if (allocationsContainer.querySelectorAll(".payment-allocation-row").length <= 1) {
+      alert("Il faut conserver au moins une répartition.");
+      return;
+    }
+
+    row.remove();
+  });
+}
+
+// Préparer la première ligne
+const firstAllocationRow =
+  allocationsContainer.querySelector(".payment-allocation-row");
+
+if (firstAllocationRow) {
+  updateAllocationRow(firstAllocationRow);
+
+  firstAllocationRow
+    .querySelector(".allocation-type")
+    .addEventListener("change", function() {
+      updateAllocationRow(firstAllocationRow);
+    });
+}
+
+// Ajouter une répartition
+addAllocationButton.addEventListener("click", addAllocationRow);
+
+
+// =====================================
+// ENREGISTREMENT DU PAIEMENT GLOBAL
+// =====================================
+
+document.getElementById("paymentForm").addEventListener("submit", async function(e) {
   e.preventDefault();
+
+  const form = this;
 
   const memberId = document.getElementById("paymentMember").value;
   const paymentDate = document.getElementById("paymentMonth").value;
-  const month = paymentDate ? paymentDate.substring(0, 7) : "";
   const amount = Number(document.getElementById("paymentAmount").value);
   const method = document.getElementById("paymentMethod").value;
 
-  if(!memberId || !paymentDate || amount <= 0 || !method){
-    alert("Veuillez remplir tous les champs.");
+  if (!memberId || !paymentDate || !Number.isInteger(amount) || amount <= 0 || !method) {
+    alert("Veuillez vérifier les informations du paiement.");
     return;
   }
 
-  const {error} = await supabaseClient
-    .from("payments")
-    .insert([{
-      member_id: memberId,
-      period: month + "-01",
-      payment_date: paymentDate,
-      amount: amount,
-      method: method,
-      status: "pending"
-    }]);
+  const rows = allocationsContainer.querySelectorAll(".payment-allocation-row");
 
-  if(error){
-    console.error(error);
-    alert("Erreur lors de l'enregistrement : " + error.message);
+  const allocations = [];
+  let allocationTotal = 0;
+  let adhesionCount = 0;
+
+  for (const row of rows) {
+    const type = row.querySelector(".allocation-type").value;
+    const period = row.querySelector(".allocation-period").value;
+    const allocationAmount = Number(
+      row.querySelector(".allocation-amount").value
+    );
+
+    if (!Number.isInteger(allocationAmount) || allocationAmount <= 0) {
+      alert("Chaque répartition doit avoir un montant entier supérieur à zéro.");
+      return;
+    }
+
+    if (type === "adhesion") {
+      adhesionCount++;
+
+      if (adhesionCount > 1) {
+        alert("Le droit d'adhésion ne doit apparaître qu'une seule fois dans un paiement.");
+        return;
+      }
+
+      allocations.push({
+        allocation_type: "adhesion",
+        period: null,
+        amount: allocationAmount
+      });
+
+    } else if (type === "cotisation") {
+
+      if (!period) {
+        alert("Choisis le mois de chaque cotisation.");
+        return;
+      }
+
+      if (period < "2027-01") {
+        alert("Les cotisations mensuelles commencent en janvier 2027.");
+        return;
+      }
+
+      allocations.push({
+        allocation_type: "cotisation",
+        period: period + "-01",
+        amount: allocationAmount
+      });
+
+    } else {
+      alert("Nature de paiement non reconnue.");
+      return;
+    }
+
+    allocationTotal += allocationAmount;
+  }
+
+  if (allocations.length === 0) {
+    alert("Ajoute au moins une répartition.");
     return;
   }
 
-  this.reset();
-  await renderPaymentForm();
+  if (allocationTotal !== amount) {
+    alert(
+      "Le total des répartitions (" +
+      allocationTotal.toLocaleString("fr-FR") +
+      " FCFA) ne correspond pas au montant reçu (" +
+      amount.toLocaleString("fr-FR") +
+      " FCFA)."
+    );
+    return;
+  }
 
-  alert("Paiement enregistré avec succès. En attente de validation du trésorier.");
+  const submitButton = form.querySelector('button[type="submit"]');
+  submitButton.disabled = true;
+  submitButton.textContent = "Enregistrement en cours...";
+
+  try {
+    const { data, error } = await supabaseClient.rpc(
+      "register_mudeo_payment",
+      {
+        p_member_id: memberId,
+        p_payment_date: paymentDate,
+        p_amount: amount,
+        p_method: method,
+        p_allocations: allocations
+      }
+    );
+
+    if (error) {
+      console.error(error);
+      alert("Erreur lors de l'enregistrement : " + error.message);
+      return;
+    }
+
+    alert(
+      "Paiement enregistré avec succès !\n" +
+      "Référence : " + data +
+      "\nEn attente de validation."
+    );
+
+    form.reset();
+
+    // Revenir à une seule ligne d'adhésion
+    allocationsContainer.innerHTML = `
+      <div class="payment-allocation-row">
+        <label>Nature du paiement *</label>
+        <select class="allocation-type" required>
+          <option value="adhesion">Droit d'adhésion</option>
+          <option value="cotisation">Cotisation mensuelle</option>
+        </select>
+
+        <label>Mois de cotisation</label>
+        <input type="month" class="allocation-period">
+
+        <label>Montant affecté (FCFA) *</label>
+        <input type="number" class="allocation-amount"
+               min="1" step="1" required>
+      </div>
+    `;
+
+    const newFirstRow =
+      allocationsContainer.querySelector(".payment-allocation-row");
+
+    updateAllocationRow(newFirstRow);
+
+    newFirstRow
+      .querySelector(".allocation-type")
+      .addEventListener("change", function() {
+        updateAllocationRow(newFirstRow);
+      });
+
+    await renderPaymentForm();
+
+  } finally {
+    submitButton.disabled = false;
+    submitButton.textContent = "Enregistrer le paiement";
+  }
 });
-
 
 
 async function renderPayments(){
