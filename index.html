@@ -1116,7 +1116,7 @@ async function editExpense(id){
     alert("Erreur de chargement : " + error.message);
     return;
   }
-<section id="validation" class="page">
+
   const description = prompt("Motif de la dépense :", expense.description);
   if(description === null) return;
 
@@ -1389,7 +1389,7 @@ async function editMember(id){
       residence:residence.trim() || null
     })
     .eq("id",id);
-<section id="validation" class="page">
+
   if(updateError){
     alert("Erreur de modification : "+updateError.message);
     return;
