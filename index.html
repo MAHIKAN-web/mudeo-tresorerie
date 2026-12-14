@@ -3024,52 +3024,141 @@ if(currentUserRole === "membre"){
   const paymentList =
     document.getElementById("memberPaymentList");
 
-  if(paymentError){
+ 
+if(paymentError){
+  paymentList.textContent =
+    "Erreur de chargement des paiements.";
+  return;
+}
+
+const rows = payments || [];
+
+// Charger les répartitions de chaque paiement
+let allocations = [];
+
+if(rows.length > 0){
+
+  const paymentIds = rows.map(p => p.id);
+
+  const {data: allocationData, error: allocationError} =
+    await supabaseClient
+      .from("payment_allocations")
+      .select("payment_id,allocation_type,period,amount")
+      .in("payment_id", paymentIds);
+
+  if(allocationError){
+    console.error(allocationError);
     paymentList.textContent =
-      "Erreur de chargement des paiements.";
+      "Erreur de chargement du détail des cotisations.";
     return;
   }
 
-  const rows = payments || [];
+  allocations = allocationData || [];
+}
 
-  const validated = rows.filter(
-    p => p.status === "validated"
-  );
+// Calculer le total encaissé une seule fois
+const validated = rows.filter(
+  p => p.status === "validated"
+);
 
-  const total = validated.reduce(
-    (sum,p) => sum + Number(p.amount), 0
-  );
+const total = validated.reduce(
+  (sum,p) => sum + Number(p.amount), 0
+);
 
-  document.getElementById("memberTotalPaid").textContent =
-    money(total);
+document.getElementById("memberTotalPaid").textContent =
+  money(total);
 
-
+// Afficher les paiements et leur répartition
 paymentList.innerHTML = rows.length
-  ? rows.map(p => `
-      <div class="item">
-       <strong>Date de cotisation :</strong> ${
-  p.payment_date
-    ? new Date(p.payment_date + "T00:00:00").toLocaleDateString("fr-FR")
-    : "Date non renseignée"
-}<br>
-        <strong>Montant :</strong> ${money(p.amount)}<br>
-        <strong>Statut :</strong> ${
-          p.status === "validated" ? "Validé" :
-          p.status === "pending" ? "En attente" :
-          p.status === "rejected" ? "Rejeté" :
-          escapeHTML(p.status)
-        }
-        ${p.status === "validated" ? `
-          <button class="action" onclick="downloadReceipt('${p.id}')">
-            Télécharger mon reçu PDF
-          </button>
-        ` : ""}
-      </div>
-    `).join("")
+  ? rows.map(p => {
+
+      const paymentAllocations = allocations.filter(
+        a => a.payment_id === p.id
+      );
+
+      const allocationDetails = paymentAllocations.length
+        ? `
+          <div style="margin-top:10px;">
+            <strong>Détail de la répartition :</strong>
+            <table style="width:100%;border-collapse:collapse;margin-top:6px;font-size:12px;">
+              <thead>
+                <tr>
+                  <th style="border:1px solid #ccc;padding:6px;">Nature</th>
+                  <th style="border:1px solid #ccc;padding:6px;">Période</th>
+                  <th style="border:1px solid #ccc;padding:6px;">Montant</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${paymentAllocations.map(a => {
+
+                  const nature =
+                    a.allocation_type === "adhesion"
+                      ? "Droit d'adhésion"
+                      : a.allocation_type === "cotisation"
+                        ? "Cotisation mensuelle"
+                        : escapeHTML(a.allocation_type);
+
+                  const periode = a.period
+                    ? new Date(a.period + "T00:00:00")
+                        .toLocaleDateString("fr-FR", {
+                          month:"long",
+                          year:"numeric"
+                        })
+                    : "-";
+
+                  return `
+                    <tr>
+                      <td style="border:1px solid #ccc;padding:6px;">
+                        ${nature}
+                      </td>
+                      <td style="border:1px solid #ccc;padding:6px;">
+                        ${periode}
+                      </td>
+                      <td style="border:1px solid #ccc;padding:6px;text-align:right;">
+                        ${money(a.amount)}
+                      </td>
+                    </tr>
+                  `;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+        `
+        : "<p class='small'>Aucun détail de répartition disponible.</p>";
+
+      return `
+        <div class="item">
+
+          <strong>Date de réception :</strong> ${
+            p.payment_date
+              ? new Date(p.payment_date + "T00:00:00")
+                  .toLocaleDateString("fr-FR")
+              : "Date non renseignée"
+          }<br>
+
+          <strong>Montant encaissé :</strong> ${money(p.amount)}<br>
+
+          <strong>Statut :</strong> ${
+            p.status === "validated" ? "Validé" :
+            p.status === "pending" ? "En attente" :
+            p.status === "rejected" ? "Rejeté" :
+            escapeHTML(p.status)
+          }
+
+          ${allocationDetails}
+
+          ${p.status === "validated" ? `
+            <button class="action" onclick="downloadReceipt('${p.id}')">
+              Télécharger mon reçu PDF
+            </button>
+          ` : ""}
+
+        </div>
+      `;
+    }).join("")
   : "<p>Aucun paiement enregistré.</p>";
 
-
-  return;
+return;
 }
 
 
