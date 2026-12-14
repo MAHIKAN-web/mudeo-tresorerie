@@ -1931,6 +1931,7 @@ async function renderPayments(){
 }
 
 
+ 
 
 async function downloadReceipt(id){
 
@@ -1941,281 +1942,399 @@ async function downloadReceipt(id){
     return;
   }
 
-  const {data:p, error} = await supabaseClient
-    .from("payments")
-    .select("*")
-    .eq("id", id)
-    .single();
+  try {
 
-  if(error || !p){
-    printWindow.close();
-    alert("Impossible de charger le paiement.");
-    return;
-  }
+    // Charger le paiement global
+    const {data:p, error} = await supabaseClient
+      .from("payments")
+      .select("*")
+      .eq("id", id)
+      .single();
 
-  if(p.status !== "validated"){
-    printWindow.close();
-    alert("Ce paiement n'est pas encore validé.");
-    return;
-  }
+    if(error || !p){
+      throw new Error("Impossible de charger le paiement.");
+    }
 
-  const {data:m, error:memberError} = await supabaseClient
-    .from("members")
-    .select("full_name,phone")
-    .eq("id", p.member_id)
-    .single();
+    if(p.status !== "validated"){
+      throw new Error("Ce paiement n'est pas encore validé.");
+    }
 
-  if(memberError || !m){
-    printWindow.close();
-    alert("Impossible de retrouver le membre.");
-    return;
-  }
+    // Charger les informations du membre
+    const {data:m, error:memberError} = await supabaseClient
+      .from("members")
+      .select("full_name,phone")
+      .eq("id", p.member_id)
+      .single();
 
-  const methods = {
-    cash:"Espèces",
-    wave:"Wave",
-    orange_money:"Orange Money",
-    mtn_money:"MTN Money",
-    moov_money:"Moov Money",
-    bank:"Virement bancaire"
-  };
+    if(memberError || !m){
+      throw new Error("Impossible de retrouver le membre.");
+    }
 
-  const date = p.payment_date
-    ? new Date(p.payment_date + "T00:00:00").toLocaleDateString("fr-FR")
-    : "Non renseignée";
+    // Charger les répartitions du paiement
+    const {data:allocations, error:allocationError} = await supabaseClient
+      .from("payment_allocations")
+      .select("allocation_type,period,amount")
+      .eq("payment_id", id)
+      .order("period", {ascending:true});
 
-  const validationDate = p.validated_at
-    ? new Date(p.validated_at).toLocaleDateString("fr-FR")
-    : "Non renseignée";
+    if(allocationError){
+      throw new Error("Impossible de charger la répartition : " + allocationError.message);
+    }
 
-  const reference = "MUDEO-" + String(p.id);
+    if(!allocations || allocations.length === 0){
+      throw new Error("Aucune répartition trouvée pour ce paiement.");
+    }
 
-  printWindow.document.write(`
-    <!DOCTYPE html>
-    <html lang="fr">
-    <head>
-      <meta charset="UTF-8">
-      <title>Reçu MUDEO</title>
+    // Vérifier que les répartitions correspondent au montant reçu
+    const totalAffected = allocations.reduce(function(total, item){
+      return total + Number(item.amount || 0);
+    }, 0);
 
-      <style>
-        *{
-          box-sizing:border-box;
-        }
+    if(totalAffected !== Number(p.amount)){
+      throw new Error(
+        "La somme des répartitions (" +
+        totalAffected +
+        " FCFA) ne correspond pas au montant reçu (" +
+        p.amount +
+        " FCFA)."
+      );
+    }
 
-        @page{
-          size:A5 portrait;
-          margin:8mm;
-        }
+    const methods = {
+      cash:"Espèces",
+      wave:"Wave",
+      orange_money:"Orange Money",
+      mtn_money:"MTN Money",
+      moov_money:"Moov Money",
+      bank:"Virement bancaire"
+    };
 
-        body{
-          font-family:Arial,sans-serif;
-          margin:0;
-          padding:0;
-          color:#222;
-          background:white;
-          font-size:11px;
-        }
+    const date = p.payment_date
+      ? new Date(p.payment_date + "T00:00:00").toLocaleDateString("fr-FR")
+      : "Non renseignée";
 
-        .receipt{
-          width:100%;
-          max-width:100%;
-          margin:auto;
-          border:2px solid #14532d;
-          padding:7mm;
-          background:white;
-        }
+    const validationDate = p.validated_at
+      ? new Date(p.validated_at).toLocaleDateString("fr-FR")
+      : "Non renseignée";
 
-        h1{
-          text-align:center;
-          color:#14532d;
-          font-size:23px;
-          margin:0 0 5px;
-        }
+    const reference = "MUDEO-" + String(p.id);
 
-        h2{
-          text-align:center;
-          color:#14532d;
-          font-size:16px;
-          margin:12px 0;
-        }
+    // Préparer le détail des répartitions
+    const allocationRows = allocations.map(function(item){
 
-        p.center{
-          text-align:center;
-          margin:4px 0;
-          font-size:10px;
-        }
+      let label = "";
+      let periodLabel = "";
 
-        hr{
-          border:0;
-          border-top:1px solid #14532d;
-          margin:9px 0;
-        }
+      if(item.allocation_type === "adhesion"){
+        label = "Droit d'adhésion";
+      } else if(item.allocation_type === "cotisation"){
+        label = "Cotisation mensuelle";
+      } else {
+        label = item.allocation_type;
+      }
 
-        .line{
-          margin:7px 0;
-          border-bottom:1px solid #ddd;
-          padding-bottom:5px;
-          line-height:1.3;
-        }
+      if(item.period){
+        const periodDate = new Date(item.period + "T00:00:00");
 
-        .thanks{
-          text-align:center;
-          margin:13px 0;
-          font-weight:bold;
-          font-size:10px;
-          line-height:1.4;
-        }
+        periodLabel = periodDate.toLocaleDateString("fr-FR", {
+          month:"long",
+          year:"numeric"
+        });
+      }
 
-        .signatures{
-          display:flex;
-          justify-content:space-between;
-          align-items:flex-end;
-          gap:10px;
-          margin-top:12px;
-          text-align:center;
-        }
+      return `
+        <tr>
+          <td>${escapeHTML(label)}</td>
+          <td>${escapeHTML(periodLabel || "-")}</td>
+          <td class="amount">${money(item.amount)}</td>
+        </tr>
+      `;
 
-        .signature-box,
-        .stamp-box{
-          width:50%;
-          font-size:10px;
-          font-weight:bold;
-        }
+    }).join("");
 
-        .signature-box img{
-          width:130px;
-          height:48px;
-          object-fit:contain;
-          display:block;
-          margin:5px auto 0;
-        }
+    printWindow.document.write(`
+      <!DOCTYPE html>
+      <html lang="fr">
+      <head>
+        <meta charset="UTF-8">
+        <title>Reçu MUDEO</title>
 
-        .stamp-box img{
-          width:105px;
-          height:75px;
-          object-fit:contain;
-          display:block;
-          margin:4px auto 0;
-        }
-
-        @media screen{
-          body{
-            padding:15px;
-            background:#eee;
+        <style>
+          *{
+            box-sizing:border-box;
           }
 
-          .receipt{
-            max-width:148mm;
+          @page{
+            size:A5 portrait;
+            margin:8mm;
           }
-        }
 
-        @media print{
           body{
+            font-family:Arial,sans-serif;
+            margin:0;
             padding:0;
+            color:#222;
             background:white;
+            font-size:11px;
           }
 
           .receipt{
             width:100%;
+            max-width:100%;
+            margin:auto;
             border:2px solid #14532d;
+            padding:7mm;
+            background:white;
           }
-        }
-      </style>
-    </head>
 
-    <body>
-      <div class="receipt">
+          h1{
+            text-align:center;
+            color:#14532d;
+            font-size:23px;
+            margin:0 0 5px;
+          }
 
-        <h1>MUDEO</h1>
+          h2{
+            text-align:center;
+            color:#14532d;
+            font-size:16px;
+            margin:12px 0;
+          }
 
-        <p class="center">
-          MUTUELLE DE DÉVELOPPEMENT DE OUÉTOMBA
-        </p>
+          p.center{
+            text-align:center;
+            margin:4px 0;
+            font-size:10px;
+          }
 
-        <p class="center">
-          ENSEMBLE POUR CONSTRUIRE OUÉTOMBA
-        </p>
+          hr{
+            border:0;
+            border-top:1px solid #14532d;
+            margin:9px 0;
+          }
 
-        <hr>
+          .line{
+            margin:7px 0;
+            border-bottom:1px solid #ddd;
+            padding-bottom:5px;
+            line-height:1.3;
+          }
 
-        <h2>REÇU DE COTISATION</h2>
+          .allocation-title{
+            margin:12px 0 6px;
+            font-weight:bold;
+            color:#14532d;
+          }
 
-        <div class="line">
-          <b>Référence :</b> ${escapeHTML(reference)}
-        </div>
+          table{
+            width:100%;
+            border-collapse:collapse;
+            font-size:10px;
+            margin-bottom:8px;
+          }
 
-        <div class="line">
-          <b>Membre :</b> ${escapeHTML(m.full_name)}
-        </div>
+          th,td{
+            border:1px solid #bbb;
+            padding:6px 4px;
+            text-align:left;
+          }
 
-        <div class="line">
-          <b>Téléphone :</b> ${escapeHTML(m.phone || "-")}
-        </div>
+          th{
+            background:#eaf3ed;
+          }
 
-        <div class="line">
-          <b>Date de cotisation :</b> ${date}
-        </div>
+          .amount{
+            text-align:right;
+            white-space:nowrap;
+          }
 
-        <div class="line">
-          <b>Mois concerné :</b> ${escapeHTML(p.period)}
-        </div>
+          .total{
+            font-weight:bold;
+            color:#14532d;
+          }
 
-        <div class="line">
-          <b>Montant :</b> ${money(p.amount)}
-        </div>
+          .thanks{
+            text-align:center;
+            margin:13px 0;
+            font-weight:bold;
+            font-size:10px;
+            line-height:1.4;
+          }
 
-        <div class="line">
-          <b>Moyen de paiement :</b>
-          ${escapeHTML(methods[p.method] || p.method)}
-        </div>
+          .signatures{
+            display:flex;
+            justify-content:space-between;
+            align-items:flex-end;
+            gap:10px;
+            margin-top:12px;
+            text-align:center;
+          }
 
-        <div class="line">
-          <b>Date de validation :</b> ${validationDate}
-        </div>
+          .signature-box,
+          .stamp-box{
+            width:50%;
+            font-size:10px;
+            font-weight:bold;
+          }
 
-        <div class="line">
-          <b>Statut :</b> VALIDÉ
-        </div>
+          .signature-box img{
+            width:130px;
+            height:48px;
+            object-fit:contain;
+            display:block;
+            margin:5px auto 0;
+          }
 
-        <p class="thanks">
-          Merci pour votre contribution au développement de Ouétomba.
-        </p>
+          .stamp-box img{
+            width:105px;
+            height:75px;
+            object-fit:contain;
+            display:block;
+            margin:4px auto 0;
+          }
 
-        <div class="signatures">
+          @media screen{
+            body{
+              padding:15px;
+              background:#eee;
+            }
 
-          <div class="signature-box">
-            Signature du Trésorier
+            .receipt{
+              max-width:148mm;
+            }
+          }
 
-            <img
-              src="https://mahikan-web.github.io/mudeo-tresorerie/MUDEO_signature_tresorier.png"
-              alt="Signature du trésorier"
-            >
+          @media print{
+            body{
+              padding:0;
+              background:white;
+            }
+
+            .receipt{
+              width:100%;
+              border:2px solid #14532d;
+            }
+          }
+        </style>
+      </head>
+
+      <body>
+        <div class="receipt">
+
+          <h1>MUDEO</h1>
+
+          <p class="center">
+            MUTUELLE DE DÉVELOPPEMENT DE OUÉTOMBA
+          </p>
+
+          <p class="center">
+            ENSEMBLE POUR CONSTRUIRE OUÉTOMBA
+          </p>
+
+          <hr>
+
+          <h2>REÇU DE COTISATION</h2>
+
+          <div class="line">
+            <b>Référence :</b> ${escapeHTML(reference)}
           </div>
 
-          <div class="stamp-box">
-            Cachet de MUDEO
+          <div class="line">
+            <b>Membre :</b> ${escapeHTML(m.full_name)}
+          </div>
 
-            <img
-              src="https://mahikan-web.github.io/mudeo-tresorerie/MUDEO_cachet_tresorerie.png"
-              alt="Cachet MUDEO"
-            >
+          <div class="line">
+            <b>Téléphone :</b> ${escapeHTML(m.phone || "-")}
+          </div>
+
+          <div class="line">
+            <b>Date de réception :</b> ${date}
+          </div>
+
+          <p class="allocation-title">
+            DÉTAIL DE LA RÉPARTITION
+          </p>
+
+          <table>
+            <thead>
+              <tr>
+                <th>Nature</th>
+                <th>Période</th>
+                <th>Montant</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              ${allocationRows}
+
+              <tr class="total">
+                <td colspan="2">TOTAL ENCAISSÉ</td>
+                <td class="amount">${money(p.amount)}</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="line">
+            <b>Moyen de paiement :</b>
+            ${escapeHTML(methods[p.method] || p.method)}
+          </div>
+
+          <div class="line">
+            <b>Date de validation :</b> ${validationDate}
+          </div>
+
+          <div class="line">
+            <b>Statut :</b> VALIDÉ
+          </div>
+
+          <p class="thanks">
+            Merci pour votre contribution au développement de Ouétomba.
+          </p>
+
+          <div class="signatures">
+
+            <div class="signature-box">
+              Signature du Trésorier
+
+              <img
+                src="https://mahikan-web.github.io/mudeo-tresorerie/MUDEO_signature_tresorier.png"
+                alt="Signature du trésorier"
+              >
+            </div>
+
+            <div class="stamp-box">
+              Cachet de MUDEO
+
+              <img
+                src="https://mahikan-web.github.io/mudeo-tresorerie/MUDEO_cachet_tresorerie.png"
+                alt="Cachet MUDEO"
+              >
+            </div>
+
           </div>
 
         </div>
 
-      </div>
+        <script>
+          window.onload = function(){
+            window.print();
+          };
+        <\/script>
 
-      <script>
-        window.onload = function(){
-          window.print();
-        };
-      <\/script>
+      </body>
+      </html>
+    `);
 
-    </body>
-    </html>
-  `);
+    printWindow.document.close();
 
-  printWindow.document.close();
+  } catch(error){
+
+    printWindow.close();
+
+    console.error(error);
+
+    alert("Erreur lors de la préparation du reçu : " + error.message);
+  }
 }
 
 
