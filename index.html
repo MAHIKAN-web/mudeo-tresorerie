@@ -2887,14 +2887,17 @@ body: [
       y = doc.lastAutoTable.finalY + 10;
     }
 
-    addSection("Détail des cotisations validées",
-      ["Membre", "Date", "Montant (FCFA)"],
-      validated.map(p => [
-       memberNames.get(p.member_id) || "Membre inconnu",
-       formatDateFR(p.payment_date),
-       formatNumberFR(p.amount)
-      ])
-    );
+   
+addSection("Détail des cotisations validées",
+    ["N°", "Membre", "Date", "Montant (FCFA)"],
+    validated.map((p, index) => [
+        index + 1,
+        memberNames.get(p.member_id) || "Membre inconnu",
+        formatDateFR(p.payment_date),
+        formatNumberFR(p.amount)
+    ])
+);
+
 
     addSection("Détail des dons en espèces",
       ["Donateur", "Date", "Montant (FCFA)"],
